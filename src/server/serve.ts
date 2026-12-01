@@ -5,11 +5,11 @@
  */
 
 import { serve } from '@hono/node-server'
-import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { api } from './api'
+import { staticFiles } from './static'
 import { MANIFEST } from '../audio/track'
 
 const PORT = Number(process.env.PORT ?? 8080)
@@ -65,7 +65,7 @@ app.use('*', async (c, next) => {
 
 // Handles Range requests, which the backing track needs: Chromium fetches media
 // by range and stalls forever against a server that answers 200 to everything.
-app.use('*', serveStatic({ root: DIST }))
+app.use('*', staticFiles(DIST))
 
 /**
  * A page request gets the app, so a stray URL is not a dead end (routing is
