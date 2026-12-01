@@ -324,7 +324,8 @@ describe('entity tags across changes', () => {
     expect(swapped.length).toBe(FIXTURE['media/track.json'].length)
     // As tar extracts: a new file carrying the source's mtime.
     replace('media/track.json', swapped, mtime)
-    expect(statSync(path).mtimeMs).toBe(mtime.getTime())
+    // Read back through a double, so to the millisecond: 518 can come back as 517.999.
+    expect(statSync(path).mtimeMs).toBeCloseTo(mtime.getTime(), 0)
     const res = await at('/media/track.json', { 'if-none-match': etag })
     expect(res.status).toBe(200)
     expect((await body(res)).equals(swapped)).toBe(true)
