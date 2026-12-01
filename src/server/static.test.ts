@@ -64,7 +64,7 @@ describe('staticFiles', () => {
     }
   })
 
-  it.each(['', 'identity', 'gzip;q=0', 'compress'])(
+  it.each(['', 'identity', 'gzip;q=0', 'br;q=1', 'compress'])(
     'answers Accept-Encoding "%s" with the file as it is',
     async (accept) => {
       const res = await get('/room.glb', accept ? { 'accept-encoding': accept } : {})
