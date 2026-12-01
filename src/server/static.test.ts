@@ -271,7 +271,8 @@ describe('conditional requests', () => {
   })
 
   it('keeps a missing file a 404 whatever the client holds', async () => {
-    for (const headers of [{ 'if-none-match': '*' }, { 'if-match': '"old"' }]) {
+    const held: Record<string, string>[] = [{ 'if-none-match': '*' }, { 'if-match': '"old"' }]
+    for (const headers of held) {
       expect((await get('/nope.glb', headers)).status).toBe(404)
     }
   })
