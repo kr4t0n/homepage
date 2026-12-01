@@ -575,10 +575,30 @@ a stray URL from a dead end.
 **Static caching splits by whether the filename is content-hashed.** `/assets/*`
 is immutable, files copied from `public/` get an hour, `index.html` gets
 `no-cache`. The hour is deliberate: `serve-static` sends `Last-Modified` but
-never answers `If-Modified-Since`, so revalidation re-sends all 4 MB of
+never answers `If-Modified-Since`, so revalidation re-sends all of
 `room.glb`. `/media/track.json` is `no-cache` too, because swapping the song is
 not a deploy; the audio keeps the hour, which is why each song needs its own
 file name.
+
+**Compression is done once, at build time.** `precompress` (a Vite plugin's
+`writeBundle`) writes `.br` and `.gz` copies into `dist/`, and `staticFiles`
+serves them through serveStatic's `precompressed`, so no request costs CPU and
+`Content-Length` survives; `hono/compress` would gzip every request and offers
+no brotli. Three things serveStatic does not do are done in `static.ts`:
+- **A `Range` request gets the plain file,** so its offsets are into the file
+  the client asked for, whatever it accepts. serveStatic would slice the `.br`.
+- **`/media/` is never encoded**, since a copy on the volume may be older than
+  its file; the build also skips `dist/media`.
+- **The plain answer of a file with a copy says `Vary: Accept-Encoding`.**
+  serveStatic adds it only when it encodes. Headers set in its `onFound` never
+  reach the response, which is already built, so the wrapper edits the
+  returned `Response`.
+
+A new compressible type needs its extension in `ENCODABLE` and must match
+serveStatic's own type list, or its copies are never served;
+`static.test.ts` sends each listed type with `br`.
+`image.yml` decodes each encoding of the room, a chunk and the decoder with the
+image's Node and compares the bytes with the plain answer.
 
 **Closing a server is not draining it.** `server.close()` waits for keep-alive
 sockets to idle out, which turns an instant shutdown into `keepAliveTimeout`

@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import devServer from '@hono/vite-dev-server'
+import { precompress } from './src/server/precompress'
 
 // Served from the root of a domain rather than a subpath, so the base stays '/'.
 export default defineConfig(({ mode }) => {
@@ -29,6 +30,20 @@ export default defineConfig(({ mode }) => {
         exclude: [/^(?!\/api\/).*/],
         injectClientScript: false,
       }),
+      {
+        // After every file is written, public/'s copies included.
+        name: 'precompress',
+        apply: 'build',
+        async writeBundle({ dir }) {
+          if (!dir) this.error('no output directory to precompress')
+          const files = await precompress(dir)
+          const sum = (key: 'bytes' | 'br' | 'gzip') =>
+            files.reduce((total, f) => total + (f[key] ?? f.bytes), 0)
+          this.info(
+            `precompressed ${files.length} files: ${sum('bytes')} bytes, br ${sum('br')}, gzip ${sum('gzip')}`,
+          )
+        },
+      },
     ],
     build: {
       target: 'es2022',

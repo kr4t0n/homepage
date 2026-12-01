@@ -111,7 +111,7 @@ project's slug as Stellaris labels it. If one should not be, leave it out where
 | Command | Does |
 |---|---|
 | `pnpm run dev` | Vite dev server |
-| `pnpm run build` | Typecheck then production build to `dist/` |
+| `pnpm run build` | Typecheck then production build to `dist/`, with a brotli and a gzip copy of each compressible file |
 | `pnpm run build:server` | Bundle the production server to `dist-server/server.mjs` |
 | `pnpm run start` | Run that server against `dist/`. Needs both builds first |
 | `pnpm run preview` | Serve the production build |
@@ -672,7 +672,27 @@ first, so nothing above ever rewrites it.
 
 An hour rather than revalidation for the unhashed files is deliberate:
 `serve-static` sends `Last-Modified` but does not answer `If-Modified-Since`, so
-a revalidating client is handed all 4 MB of `room.glb` again instead of a 304.
+a revalidating client is handed all of `room.glb` again instead of a 304.
+
+**Compressible files are sent compressed, from copies made at build time.**
+`pnpm run build` writes a brotli (`.br`, quality 11) and a gzip (`.gz`, level 9)
+copy beside every `html`, `js`, `css`, `json`, `svg`, `glb` and `wasm` file in
+`dist/`, outside `media/`, and keeps a copy only if it is smaller. The server
+sends the brotli copy to a client whose `Accept-Encoding` lists `br`, else the
+gzip copy to one that lists `gzip`, else the file itself. An encoding listed
+with a `q` value counts as not listed, since the lookup matches bare names, so
+`br;q=1` alone gets the plain file. Content-Type, Last-Modified and the cache
+policy above are the same for all three. With brotli the room goes from 4.1 MB
+to 0.95 MB on the wire, and the page, scripts, styles, decoder and room together
+from 5.7 MB to 1.3 MB. Images, fonts and the audio are compressed formats
+already and go as they are. Whatever the client accepts, two kinds of request
+get the file as it is:
+- a `Range` request, so its byte offsets are into the file itself;
+- anything under `/media/`, which is a volume mounted at runtime and may hold
+  a copy older than its file.
+
+The answer for a file that has a copy says `Vary: Accept-Encoding`, the plain one
+included, so a cache keeps the encodings apart.
 
 **Unknown paths return the app only for browsers.** A request that accepts
 `text/html` gets `index.html`, so a mistyped URL lands in the room. Anything else
@@ -790,6 +810,9 @@ src/
     api.ts              the /api/pixels proxy; the only code that talks to Prometheus
     prometheus.ts       its fixed queries, reading their answers, building the grid
     serve.ts            production entry: static tree + api, one origin
+    static.ts           the static tree, as stored or as a compressed copy
+    precompress.ts      build step: the .br and .gz copies static.ts serves
+    site.fixture.ts     a built site in miniature for their tests
   shared/
     pixels.ts           payload type, validator and grid maths, both sides
   pixels/

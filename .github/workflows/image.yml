@@ -114,6 +114,64 @@ jobs:
           fi
           curl --fail --silent --show-error --output /dev/null "$base/room.glb"
 
+          # Each encoding of the room, the app's first chunk and the decoder must
+          # decode, by the image's own Node, to exactly the bytes of the plain
+          # answer, and keep its Content-Type. The plain answer stays unencoded
+          # and says the file varies.
+          header() { sed -n "s/^$2: *\(.*\)\r\$/\1/Ip" "$1"; }
+          decode() {
+            docker run --rm --interactive --network none --entrypoint node homepage:ci -e \
+              'const z = require("node:zlib"), parts = []
+              process.stdin.on("data", (d) => parts.push(d)).on("end", () => {
+                const data = Buffer.concat(parts)
+                process.stdout.write(process.argv[1] === "br" ? z.brotliDecompressSync(data) : z.gunzipSync(data))
+              })' "$1"
+          }
+          if [[ "$page" =~ (/assets/[^\"]+\.js) ]]; then js="${BASH_REMATCH[1]}"; else
+            echo "::error::/ names no /assets/*.js"
+            exit 1
+          fi
+          tmp="$(mktemp -d)"
+          for path in /room.glb "$js" /draco/draco_decoder.wasm; do
+            curl --fail --silent --show-error --dump-header "$tmp/plain.h" --output "$tmp/plain" "$base$path"
+            if [ -n "$(header "$tmp/plain.h" content-encoding)" ] \
+              || [[ "$(header "$tmp/plain.h" vary)" != *Accept-Encoding* ]]; then
+              echo "::error::$path with no Accept-Encoding: not plain, or no Vary: Accept-Encoding"
+              exit 1
+            fi
+            for encoding in br gzip; do
+              curl --fail --silent --show-error --header "Accept-Encoding: $encoding" \
+                --dump-header "$tmp/$encoding.h" --output "$tmp/$encoding" "$base$path"
+              if [ "$(header "$tmp/$encoding.h" content-encoding)" != "$encoding" ]; then
+                echo "::error::$path with Accept-Encoding: $encoding was not encoded as $encoding"
+                exit 1
+              fi
+              if [ "$(header "$tmp/$encoding.h" content-type)" != "$(header "$tmp/plain.h" content-type)" ]; then
+                echo "::error::$path changed its Content-Type when encoded as $encoding"
+                exit 1
+              fi
+              decode "$encoding" < "$tmp/$encoding" > "$tmp/decoded"
+              if ! cmp --silent "$tmp/plain" "$tmp/decoded"; then
+                echo "::error::$path encoded as $encoding does not decode to the plain bytes"
+                exit 1
+              fi
+            done
+          done
+
+          # A range is of the file itself, whatever the client accepts, so the
+          # first 12 bytes are the GLB header and its magic.
+          for accept in '' 'br, gzip'; do
+            code="$(curl --fail --silent --show-error --header "Range: bytes=0-11" \
+              ${accept:+--header "Accept-Encoding: $accept"} \
+              --dump-header "$tmp/range.h" --output "$tmp/range" --write-out '%{http_code}' \
+              "$base/room.glb")"
+            if [ "$code" != 206 ] || [ -n "$(header "$tmp/range.h" content-encoding)" ] \
+              || [ "$(head --bytes 4 "$tmp/range")" != glTF ] || [ "$(stat --format %s "$tmp/range")" != 12 ]; then
+              echo "::error::/room.glb bytes=0-11 (Accept-Encoding '$accept') answered $code, not 12 plain bytes starting glTF"
+              exit 1
+            fi
+          done
+
           # Nothing under /media is served, because nothing is there. In the
           # cluster the volume mounted over dist/media is what fills it.
           for path in /media/track.json /media/stand-in.mp3 /stand-in.mp3; do
@@ -134,7 +192,7 @@ jobs:
             echo "$found"
             exit 1
           fi
-          echo "health, index, room.glb and media checks passed"
+          echo "health, index, room.glb, encoding, range and media checks passed"
 
       - name: Remove the stand-in media
         run: rm -r public/media public/stand-in.mp3
