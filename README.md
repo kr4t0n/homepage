@@ -670,9 +670,22 @@ gets `no-cache`, because it holds the hashed URLs and a stale copy points at
 assets that no longer exist. `/api/*` sets its own `no-store` and is mounted
 first, so nothing above ever rewrites it.
 
-An hour rather than revalidation for the unhashed files is deliberate:
-`serve-static` sends `Last-Modified` but does not answer `If-Modified-Since`, so
-a revalidating client is handed all of `room.glb` again instead of a 304.
+**Revalidation is answered with a 304.** Every file carries an `ETag`, the
+SHA-256 of the bytes that answer sends, so the plain, brotli and gzip answers of
+one file each have their own. Once the hour runs out, or on every load of
+`index.html` and the track manifest, the browser sends the tag back and gets a
+304 with no body while the bytes are unchanged. The tag follows the bytes, not
+the file's date, so a release that leaves `room.glb` as it was leaves its tag as
+it was too. The server reads each file whole once per version to hash it, never
+per request. `If-Modified-Since`, `If-Match`, `If-Unmodified-Since` and
+`If-Range` are answered too, in RFC 9110's order; a range whose `If-Range` no
+longer matches gets the whole file.
+
+The unhashed files keep their hour rather than `no-cache`: the room cannot
+start loading until `room.glb` arrives, and a revalidation on every load would
+put a round trip in front of it. The cost is that for up to an hour after a
+release, a returning visitor can pair the new scripts with the previous
+`room.glb`.
 
 **Compressible files are sent compressed, from copies made at build time.**
 `pnpm run build` writes a brotli (`.br`, quality 11) and a gzip (`.gz`, level 9)
@@ -682,7 +695,7 @@ sends the brotli copy to a client whose `Accept-Encoding` lists `br`, else the
 gzip copy to one that lists `gzip`, else the file itself. An encoding listed
 with a `q` value counts as not listed, since the lookup matches bare names, so
 `br;q=1` alone gets the plain file. Content-Type, Last-Modified and the cache
-policy above are the same for all three. With brotli the room goes from 4.1 MB
+policy above are the same for all three; the ETag is not. With brotli the room goes from 4.1 MB
 to 0.95 MB on the wire, and the page, scripts, styles, decoder and room together
 from 5.7 MB to 1.3 MB. Images, fonts and the audio are compressed formats
 already and go as they are. Whatever the client accepts, two kinds of request

@@ -158,6 +158,29 @@ jobs:
             done
           done
 
+          # Sent back, each answer's ETag gets a 304 with no body, and no two
+          # encodings of a file share one.
+          for path in /room.glb "$js" /draco/draco_decoder.wasm; do
+            seen=''
+            for encoding in '' br gzip; do
+              curl --fail --silent --show-error ${encoding:+--header "Accept-Encoding: $encoding"} \
+                --dump-header "$tmp/tag.h" --output /dev/null "$base$path"
+              etag="$(header "$tmp/tag.h" etag)"
+              if [ -z "$etag" ] || [[ "$seen" == *"$etag"* ]]; then
+                echo "::error::$path (Accept-Encoding '$encoding') has no ETag, or one another encoding has"
+                exit 1
+              fi
+              seen="$seen $etag"
+              code="$(curl --silent --show-error ${encoding:+--header "Accept-Encoding: $encoding"} \
+                --header "If-None-Match: $etag" --output "$tmp/again" --write-out '%{http_code}' \
+                "$base$path")"
+              if [ "$code" != 304 ] || [ -s "$tmp/again" ]; then
+                echo "::error::$path (Accept-Encoding '$encoding') sent its own ETag back and got $code, not an empty 304"
+                exit 1
+              fi
+            done
+          done
+
           # A range is of the file itself, whatever the client accepts, so the
           # first 12 bytes are the GLB header and its magic.
           for accept in '' 'br, gzip'; do
@@ -192,7 +215,7 @@ jobs:
             echo "$found"
             exit 1
           fi
-          echo "health, index, room.glb, encoding, range and media checks passed"
+          echo "health, index, room.glb, encoding, revalidation, range and media checks passed"
 
       - name: Remove the stand-in media
         run: rm -r public/media public/stand-in.mp3

@@ -36,9 +36,10 @@ const INDEX_HTML = readFileSync(INDEX, 'utf8')
 
 /**
  * `/assets` is content-hashed by Vite, so immutable. `public/` files keep their
- * names, so an hour rather than revalidation, which serve-static never answers
- * with a 304. index.html (names hashed assets a redeploy deletes) and the track
- * manifest (swapped on the media volume without a deploy) are never held.
+ * names, so they are held an hour and then revalidated, which `staticFiles`
+ * answers with a 304 while their bytes are unchanged. index.html (names hashed
+ * assets a redeploy deletes) and the track manifest (swapped on the media
+ * volume without a deploy) are revalidated on every load.
  */
 const IMMUTABLE = 'public, max-age=31536000, immutable'
 const SHORT = 'public, max-age=3600'
