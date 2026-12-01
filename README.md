@@ -677,9 +677,11 @@ one file each have their own. Once the hour runs out, or on every load of
 304 with no body while the bytes are unchanged. The tag follows the bytes, not
 the file's date, so a release that leaves `room.glb` as it was leaves its tag as
 it was too. The server reads each file whole once per version to hash it, never
-per request. `If-Modified-Since`, `If-Match`, `If-Unmodified-Since` and
-`If-Range` are answered too, in RFC 9110's order; a range whose `If-Range` no
-longer matches gets the whole file.
+per request. `If-Match`, `If-Unmodified-Since` and `If-Range` are answered
+too, in RFC 9110's order; a range whose `If-Range` no longer matches gets the
+whole file. `If-Modified-Since` alone always gets the whole file: a file's date
+can move backwards, with a rollback or a copy that keeps mtimes, and a 304 by
+date would then leave the client holding its old bytes under the new tag.
 
 The unhashed files keep their hour rather than `no-cache`: the room cannot
 start loading until `room.glb` arrives, and a revalidation on every load would
@@ -695,11 +697,11 @@ sends the brotli copy to a client whose `Accept-Encoding` lists `br`, else the
 gzip copy to one that lists `gzip`, else the file itself. An encoding listed
 with a `q` value counts as not listed, since the lookup matches bare names, so
 `br;q=1` alone gets the plain file. Content-Type, Last-Modified and the cache
-policy above are the same for all three; the ETag is not. With brotli the room goes from 4.1 MB
-to 0.95 MB on the wire, and the page, scripts, styles, decoder and room together
-from 5.7 MB to 1.3 MB. Images, fonts and the audio are compressed formats
-already and go as they are. Whatever the client accepts, two kinds of request
-get the file as it is:
+policy above are the same for all three; the ETag is not. With brotli the room
+goes from 4.1 MB to 0.95 MB on the wire, and the page, scripts, styles, decoder
+and room together from 5.7 MB to 1.3 MB. Images, fonts and the audio are
+compressed formats already and go as they are. Whatever the client accepts, two
+kinds of request get the file as it is:
 - a `Range` request, so its byte offsets are into the file itself;
 - anything under `/media/`, which is a volume mounted at runtime and may hold
   a copy older than its file.

@@ -51,8 +51,9 @@ function contentTags() {
 const KEPT_ON_304 = ['cache-control', 'content-location', 'date', 'etag', 'expires', 'vary']
 
 export function staticFiles(root: string): MiddlewareHandler {
-  // Stat'd in `onFound`, which serveStatic calls before the file is opened, so
-  // a tag is never of a newer version than the bytes it goes out with.
+  // Stat'd in `onFound`, which serveStatic calls in the tick it creates the
+  // read stream; Node opens the file on a later tick, so a tag is never of a
+  // newer version than the bytes it goes out with.
   const served = new WeakMap<Context, { path: string; stats: Stats }>()
   const onFound = (path: string, c: Context) => void served.set(c, { path, stats: statSync(path) })
   const asIs = serveStatic({ root, onFound })

@@ -223,10 +223,14 @@ describe('conditional requests', () => {
     },
   )
 
-  it('answers If-Modified-Since alone with 304, and lets If-None-Match override it', async () => {
-    const { res } = await tagged('/room.glb')
+  it('answers If-Modified-Since alone in full, and by the tag beside If-None-Match', async () => {
+    const { res, etag } = await tagged('/room.glb')
     const since = res.headers.get('last-modified') as string
-    expect((await get('/room.glb', { 'if-modified-since': since })).status).toBe(304)
+    const alone = await get('/room.glb', { 'if-modified-since': since })
+    expect(alone.status).toBe(200)
+    expect((await body(alone)).equals(FIXTURE['room.glb'])).toBe(true)
+    const tag = await get('/room.glb', { 'if-modified-since': since, 'if-none-match': etag })
+    expect(tag.status).toBe(304)
     const both = await get('/room.glb', { 'if-modified-since': since, 'if-none-match': '"old"' })
     expect(both.status).toBe(200)
     expect((await body(both)).equals(FIXTURE['room.glb'])).toBe(true)
@@ -288,7 +292,7 @@ describe('entity tags across changes', () => {
     await body(res)
     return res.headers.get('etag') as string
   }
-  /** Replaced as a deploy or `kubectl cp` does: a new file, its mtime set as given. */
+  /** Replaced by a new file, its mtime set as given, as `cp -p` or `rsync -a` keep it. */
   const replace = (file: string, data: Buffer, mtime?: Date) => {
     const path = join(root, file)
     writeFileSync(`${path}.new`, data)
@@ -322,7 +326,7 @@ describe('entity tags across changes', () => {
     const etag = await tagOf('/media/track.json')
     const swapped = Buffer.from(FIXTURE['media/track.json'].toString().replace('mp3', 'ogg'))
     expect(swapped.length).toBe(FIXTURE['media/track.json'].length)
-    // As tar extracts: a new file carrying the source's mtime.
+    // As `cp -p`, `rsync -a` or `tar -x` without `-m` copy: the source's mtime comes too.
     replace('media/track.json', swapped, mtime)
     // Read back through a double, so to the millisecond: 518 can come back as 517.999.
     expect(statSync(path).mtimeMs).toBeCloseTo(mtime.getTime(), 0)
@@ -339,6 +343,22 @@ describe('entity tags across changes', () => {
     const back = await at('/media/track.json', { 'if-none-match': etag2 })
     expect(back.status).toBe(200)
     expect(back.headers.get('etag')).toBe(etag)
+  })
+
+  it('answers in full a file swapped for one dated earlier than the client holds', async () => {
+    const path = join(root, 'media/track.json')
+    const held = new Date('2026-11-30T10:00:00Z')
+    utimesSync(path, held, held)
+    const first = await at('/media/track.json')
+    await body(first)
+    const since = first.headers.get('last-modified') as string
+    expect(since).toBe(held.toUTCString())
+    const older = Buffer.from(FIXTURE['media/track.json'].toString().replace('mp3', 'ogg'))
+    replace('media/track.json', older, new Date('2026-11-29T10:00:00Z'))
+    const res = await at('/media/track.json', { 'if-modified-since': since })
+    expect(res.status).toBe(200)
+    expect((await body(res)).equals(older)).toBe(true)
+    expect(res.headers.get('etag')).toBe(sha(older))
   })
 
   it('keeps the tag of the same bytes written again, as a new build writes them', async () => {

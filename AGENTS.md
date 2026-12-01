@@ -584,15 +584,19 @@ name.
 
 **An entity tag is a hash of the bytes sent, never a file date.** Every build
 gives every file in `dist/` a new mtime with the same bytes, so a date or an
-`mtime-size` tag would invalidate an unchanged `room.glb` at each release, and
-`kubectl cp` (tar) keeps the source's mtime, so a swapped manifest can be older
-than the copy a client holds. `staticFiles` hashes the file it serves, the
-`.br` or `.gz` copy included, so no two encodings share a strong tag (RFC 9110
-§8.8.1), and caches the hash by path against the file's inode, size, mtime and
-ctime; ctime is the kernel's, which no copy tool sets back. It stats the file
-in `onFound`, which serveStatic calls before it opens the file, so a tag is
-never of a newer version than the bytes it goes out with; the other way round,
-a client would hold old bytes under the new tag until the file next changed.
+`mtime-size` tag would invalidate an unchanged `room.glb` at each release.
+`staticFiles` hashes the file it serves, the `.br` or `.gz` copy included, so no
+two encodings share a strong tag (RFC 9110 §8.8.1), and caches the hash by path
+against the file's inode, size, mtime and ctime. ctime is the kernel's, so it
+catches a copy that puts an older mtime back (`cp -p`, `rsync -a`, `tar -x`
+without `-m`; `kubectl cp` runs `tar -xmf`, which stamps the time of
+extraction). It stats the file in `onFound`, which serveStatic calls in the same
+tick as it creates the read stream, and Node opens that stream only on a later
+tick, so a tag is never of a newer version than the bytes it goes out with; the
+other way round, a client would hold old bytes under the new tag until the file
+next changed. For the same reason `If-Modified-Since` alone never gets a 304: a
+date that moves backwards (a rollback to an older image, a copy that keeps
+mtimes) would pin the client's old bytes under the new tag.
 `If-Range` must hold before a range is sent, since a range of a changed file
 spliced onto the stored part is corrupt with no error; serveStatic itself
 ignores `If-Range`.

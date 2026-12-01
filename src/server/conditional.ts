@@ -42,10 +42,12 @@ export function precondition(
     const since = date(header('if-unmodified-since'))
     if (since !== undefined && modified !== undefined && modified > since) return 412
   }
+  // If-Modified-Since is never answered with a 304: a file's date can move
+  // backwards (a rollback, a copy that keeps mtimes), and a 304 then pins the
+  // client's old bytes under the new tag. A full answer is always correct.
   const ifNoneMatch = header('if-none-match')
   if (ifNoneMatch !== undefined) return listed(ifNoneMatch, etag, false) ? 304 : undefined
-  const since = date(header('if-modified-since'))
-  return since !== undefined && modified !== undefined && modified <= since ? 304 : undefined
+  return undefined
 }
 
 /**

@@ -22,12 +22,10 @@ describe('precondition', () => {
     (field) => expect(ask({ 'if-none-match': field })).toBeUndefined(),
   )
 
-  it('If-Modified-Since: 304 at or after Last-Modified, not before', () => {
-    expect(ask({ 'if-modified-since': V.lastModified })).toBe(304)
-    expect(ask({ 'if-modified-since': LATER })).toBe(304)
-    expect(ask({ 'if-modified-since': EARLIER })).toBeUndefined()
-    expect(ask({ 'if-modified-since': 'yesterday' })).toBeUndefined()
-  })
+  it.each([V.lastModified, LATER, EARLIER, 'yesterday'])(
+    'never answers If-Modified-Since %s alone with 304',
+    (field) => expect(ask({ 'if-modified-since': field })).toBeUndefined(),
+  )
 
   it('ignores If-Modified-Since beside If-None-Match, which wins either way', () => {
     expect(ask({ 'if-none-match': '"old"', 'if-modified-since': LATER })).toBeUndefined()
