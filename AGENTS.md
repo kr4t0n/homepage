@@ -574,17 +574,39 @@ a stray URL from a dead end.
 
 **Static caching splits by whether the filename is content-hashed.** `/assets/*`
 is immutable, files copied from `public/` get an hour, `index.html` gets
-`no-cache`. The hour is deliberate: `serve-static` sends `Last-Modified` but
-never answers `If-Modified-Since`, so revalidation re-sends all of
-`room.glb`. `/media/track.json` is `no-cache` too, because swapping the song is
-not a deploy; the audio keeps the hour, which is why each song needs its own
-file name.
+`no-cache`. The hour stays even though revalidation now costs a 304, because
+`room.glb` gates the room and `no-cache` would put a round trip in front of it
+on every load; the price is up to an hour after a release in which a returning
+visitor pairs new scripts with the old `room.glb` (README, "Deployment").
+`/media/track.json` is `no-cache` too, because swapping the song is not a
+deploy; the audio keeps the hour, which is why each song needs its own file
+name.
+
+**An entity tag is a hash of the bytes sent, never a file date.** Every build
+gives every file in `dist/` a new mtime with the same bytes, so a date or an
+`mtime-size` tag would invalidate an unchanged `room.glb` at each release.
+`staticFiles` hashes the file it serves, the `.br` or `.gz` copy included, so no
+two encodings share a strong tag (RFC 9110 §8.8.1), and caches the hash by path
+against the file's inode, size, mtime and ctime. ctime is the kernel's, so it
+catches a copy that puts an older mtime back (`cp -p`, `rsync -a`, `tar -x`
+without `-m`; `kubectl cp` runs `tar -xmf`, which stamps the time of
+extraction). It stats the file in `onFound`, which serveStatic calls in the same
+tick as it creates the read stream, and Node opens that stream only on a later
+tick, so a tag is never of a newer version than the bytes it goes out with; the
+other way round, a client would hold old bytes under the new tag until the file
+next changed. For the same reason `If-Modified-Since` alone never gets a 304: a
+date that moves backwards (a rollback to an older image, a copy that keeps
+mtimes) would pin the client's old bytes under the new tag.
+`If-Range` must hold before a range is sent, since a range of a changed file
+spliced onto the stored part is corrupt with no error; serveStatic itself
+ignores `If-Range`.
 
 **Compression is done once, at build time.** `precompress` (a Vite plugin's
 `writeBundle`) writes `.br` and `.gz` copies into `dist/`, and `staticFiles`
 serves them through serveStatic's `precompressed`, so no request costs CPU and
 `Content-Length` survives; `hono/compress` would gzip every request and offers
-no brotli. Three things serveStatic does not do are done in `static.ts`:
+no brotli. Besides conditional requests, three things serveStatic does not do
+are done in `static.ts`:
 - **A `Range` request gets the plain file,** so its offsets are into the file
   the client asked for, whatever it accepts. serveStatic would slice the `.br`.
 - **`/media/` is never encoded**, since a copy on the volume may be older than
