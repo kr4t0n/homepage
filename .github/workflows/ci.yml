@@ -85,3 +85,6 @@ jobs:
             --set ingress.enabled=true \
             --set 'ingress.hosts[0].host=example.com' \
             --set 'ingress.hosts[0].paths[0].path=/' >/dev/null
+      # The step helm-publish runs after merge, against folders it makes in a
+      # temporary directory: nothing is pushed.
+      - run: scripts/publish-chart.test.sh
