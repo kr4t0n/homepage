@@ -630,9 +630,18 @@ Patterns meant for any depth need `**/`.
 
 **The chart has nodex's shape and is published from this repo**: one Deployment,
 a Service, and an optional Ingress and media PVC, the same helpers, `validate`
-template and `helm-publish.yml` as `kr4t0n/nodex`, so the homelab helmfile
-treats it like every first-party chart.
+template and `helm-publish.yml` as `kr4t0n/nodex` (all but its index step,
+below), so the homelab helmfile treats it like every first-party chart.
 `gh-pages` carries only `helm/`; the site is never served from Pages.
+
+**A publish adds one entry to the chart repo's index and rewrites none.** `helm
+repo index` rewrites the entry of every tarball in the folder it indexes,
+`created` included, so indexing `gh-pages`' `helm/` would re-date every
+published version on every run and commit that diff even with no new version.
+`scripts/publish-chart.sh` packages a new version into a folder of its own,
+indexes it there merged with the existing `index.yaml`, and moves both in; with
+no new version it changes no file, so nothing is pushed.
+`scripts/publish-chart.test.sh` checks both in CI's `chart` job.
 
 **The chart refuses configurations the server would accept.** A Prometheus URL
 without a scheme starts cleanly and then 502s on every poll, which looks exactly

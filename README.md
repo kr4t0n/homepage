@@ -765,7 +765,9 @@ Add both back once the domain is settled.
 `helm/homepage` deploys the image: a Deployment, a Service, an optional
 Ingress and an optional media volume. It is published to
 `https://kr4t0n.github.io/homepage/helm` by `.github/workflows/helm-publish.yml`
-whenever `helm/**` changes on `main`.
+whenever `helm/**` changes on `main`. Only a new `version` is published: it adds
+one entry to the repo's `index.yaml`, and a merge without a bump changes nothing
+on `gh-pages`.
 
 ```bash
 helm repo add homepage https://kr4t0n.github.io/homepage/helm
@@ -870,6 +872,9 @@ tools/
 Dockerfile              two-stage build; runtime stage has no node_modules
 .dockerignore           keeps .env and the licensed media out of the context
 helm/homepage/          the Helm chart for the cluster
+scripts/
+  publish-chart.sh      adds a new chart version to the gh-pages Helm repo
+  publish-chart.test.sh its check in CI, against repo folders it makes
 .pre-commit-config.yaml gitleaks and Ruff before every commit
 .oxlintrc.json          lint rules, and why the ones turned off are off
 prettier.config.js      formatting, including Tailwind class order
@@ -877,7 +882,7 @@ vitest.config.ts        unit tests, kept apart from vite.config.ts and its .env
 .git-blame-ignore-revs  the reformat commits, which git blame skips
 .github/dependabot.yml  monthly grouped updates for npm and the actions
 .github/workflows/
-  ci.yml                secret scan, lint, format, Ruff, pip-audit, typecheck, unit tests, both builds, chart lint
+  ci.yml                secret scan, lint, format, Ruff, pip-audit, typecheck, unit tests, both builds, chart lint and publish check
   image.yml             build, run and check the image, push to Docker Hub
   helm-publish.yml      package the chart to gh-pages
 ```
