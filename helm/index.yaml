@@ -2,6 +2,31 @@ apiVersion: v1
 entries:
   homepage:
   - apiVersion: v2
+    appVersion: 0.1.5
+    created: "2026-12-01T15:55:46.571254958Z"
+    description: 'kr4t0n''s homepage — an explorable 3D room. One container serves
+      the built site and the /api/pixels proxy that lights the two wall boards from
+      Prometheus. An optional volume supplies the backing track at runtime.  Prometheus
+      is NOT required. Without it the room renders normally and the boards stay unlit,
+      which is a supported state rather than a failure. '
+    digest: 9090c1fff3a040528443aa18dc27da6c541c73eb169cfa17fa47495ba4782de4
+    home: https://github.com/kr4t0n/homepage
+    keywords:
+    - homepage
+    - threejs
+    - react-three-fiber
+    kubeVersion: '>=1.30.0-0'
+    maintainers:
+    - name: kr4t0n
+      url: https://github.com/kr4t0n
+    name: homepage
+    sources:
+    - https://github.com/kr4t0n/homepage
+    type: application
+    urls:
+    - https://kr4t0n.github.io/homepage/helm/homepage-0.1.5.tgz
+    version: 0.1.5
+  - apiVersion: v2
     appVersion: 0.1.4
     created: "2026-11-14T15:52:28.875933822Z"
     description: 'kr4t0n''s homepage — an explorable 3D room. One container serves
@@ -124,4 +149,4 @@ entries:
     urls:
     - https://kr4t0n.github.io/homepage/helm/homepage-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-14T15:52:28.872797914Z"
+generated: "2026-12-01T15:55:46.570670199Z"
