@@ -449,7 +449,11 @@ the purchased `.blend`, which is never committed.
 **A manifest can only name files beside itself.** `parseTrack` in
 `src/audio/track.ts` builds a `Track` from named fields and refuses any `src` or
 `cover` with a slash, a leading dot or a scheme, so an edited manifest cannot
-aim the player at another path or origin.
+aim the player at another path or origin. It also refuses the names the server
+cannot serve, so every name it accepts plays. hono decodes the request path with
+`decodeURI`, which keeps the escapes of `# $ & + , ; = ? @`, and node-server's
+`serveStatic` refuses a path that still holds `%` after that (2.1.3 on). The
+server keeps that default rather than set `allowPercentInPath`.
 
 **The player stores intent but renders reality.** `usePlayer` has one `on` flag
 (two flags let the HUD speaker and the transport disagree), persisted to

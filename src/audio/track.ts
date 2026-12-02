@@ -26,11 +26,14 @@ const text = (v: unknown): string | null =>
 /**
  * A bare file name inside MEDIA. Anything with a separator, a leading dot or a
  * scheme is refused, so a manifest can only point at files beside it and never
- * turn the audio element into a fetch of some other origin or path.
+ * turn the audio element into a fetch of some other origin or path. So is a
+ * name the server cannot serve: its path decoding (`decodeURI`) keeps the
+ * escapes of `# $ & + , ; = ? @`, and serveStatic refuses a path that still
+ * holds `%` after it.
  */
 const file = (v: unknown): string | null => {
   const name = text(v)
-  if (!name || name.startsWith('.') || /[/\\:]/.test(name)) return null
+  if (!name || name.startsWith('.') || /[/\\:%#$&+,;=?@]/.test(name)) return null
   return `${MEDIA}${encodeURIComponent(name)}`
 }
 

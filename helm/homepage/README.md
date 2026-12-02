@@ -40,7 +40,8 @@ Whatever `track.json` on it names is what plays:
 { "src": "night-drive.mp3", "title": "Night Drive", "artist": "kr4t0n", "cover": "night-drive.webp" }
 ```
 
-`src` and `cover` are bare file names beside the manifest; `cover` is optional.
+`src` and `cover` are bare file names beside the manifest, holding none of
+`% # $ & + , ; = ? @`; `cover` is optional.
 Give every song its own file names, because the audio is cached for an hour and
 only the manifest is not.
 
