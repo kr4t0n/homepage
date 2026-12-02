@@ -527,7 +527,8 @@ the volume.
   or let it 404, and the transport falls back to a solid accent fill.
 - `src` and `cover` must be bare file names in the same directory. Anything with
   a slash, a leading dot or a scheme is refused, so a manifest cannot point the
-  player at another path or another origin.
+  player at another path or another origin. So is a name holding any of
+  `% # $ & + , ; = ? @`, which the server cannot serve; rename such a file.
 - **Give each song its own file names.** The manifest is served `no-cache`, but
   the audio and cover keep a one-hour cache. A new song under a new name is
   picked up immediately; a new song written over `track.mp3` is not, for anyone

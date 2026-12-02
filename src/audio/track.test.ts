@@ -22,11 +22,13 @@ describe('parseTrack', () => {
   })
 
   it('trims text and encodes file names', () => {
-    expect(parseTrack({ src: ' my song?.mp3 ', title: '  A Song ', artist: 'Someone  ' })).toEqual({
-      src: '/media/my%20song%3F.mp3',
-      title: 'A Song',
-      artist: 'Someone',
-    })
+    expect(parseTrack({ src: ' my song é.mp3 ', title: '  A Song ', artist: 'Someone  ' })).toEqual(
+      {
+        src: '/media/my%20song%20%C3%A9.mp3',
+        title: 'A Song',
+        artist: 'Someone',
+      },
+    )
   })
 
   // A manifest can only point at files beside it. Each value here breaks the
@@ -49,6 +51,42 @@ describe('parseTrack', () => {
     ['nothing', undefined],
   ])('refuses %s as src', (_, src) => {
     expect(parseTrack({ ...manifest, src })).toBeNull()
+  })
+
+  // The server never finds these: its path decoding keeps the escapes of the
+  // reserved characters, and serveStatic refuses a path still holding `%`.
+  it.each(['%', '#', '$', '&', '+', ',', ';', '=', '?', '@'])(
+    'refuses a name holding %s, which the server cannot serve',
+    (c) => {
+      expect(parseTrack({ ...manifest, src: `a${c}b.mp3` })).toBeNull()
+      expect(parseTrack({ ...manifest, cover: `a${c}b.jpg` })).toEqual(parseTrack(manifest))
+    },
+  )
+
+  it.each([
+    ' ',
+    '!',
+    "'",
+    '(',
+    ')',
+    '*',
+    '-',
+    '_',
+    '~',
+    '[',
+    '`',
+    '{',
+    '"',
+    '<',
+    '^',
+    '|',
+    'é',
+    '日',
+    '🎵',
+  ])('accepts a name holding %j', (c) => {
+    expect(parseTrack({ ...manifest, src: `a${c}b.mp3` })?.src).toBe(
+      `/media/${encodeURIComponent(`a${c}b.mp3`)}`,
+    )
   })
 
   it('accepts a name of exactly 200 characters', () => {
