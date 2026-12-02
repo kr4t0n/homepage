@@ -27,14 +27,14 @@
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "^9.3.0",
     "gsap": "^3.13.0",
-    "hono": "^4.13.7",
+    "hono": "^4.13.23",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "three": "^0.180.0",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@hono/node-server": "^2.1.11",
     "@hono/vite-dev-server": "^0.26.1",
     "@tailwindcss/vite": "^4.1.13",
     "@types/node": "^22.20.1",
