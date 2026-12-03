@@ -3,10 +3,10 @@ allowBuilds:
   # Its postinstall checks the platform binary and fetches it if missing.
   esbuild: true
 
-# Patched floors for advisories in transitive dependencies, none of which reaches
-# the image: it ships only the two bundles. Each selector keeps the major line
-# its dependents ask for, so no package receives a major it was not written
-# against.
+# Patched floors for advisories in transitive dependencies. None of these copies
+# reaches the image, which takes only the two bundles from this build. Each
+# selector keeps the major line its dependents ask for, so no package receives a
+# major it was not written against.
 overrides:
   # Bound recursion and rewrite work in brace expansion, which minimatch 9 pulls
   # in at major 2. A dependency that brings in another major needs its own
@@ -18,12 +18,17 @@ overrides:
   # Bound indexed source-map offsets in PostCSS and Tailwind's source maps.
   # https://github.com/advisories/GHSA-68fv-2mgg-jv7q
   source-map-js: ^1.2.2
-  # Command injection through batch-file arguments on Windows, in the copy that
-  # drei's cross-env brings in.
-  # https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+  # Command and argument injection on Windows, in the copy drei's cross-env
+  # brings in. 7.1.1 fixes the last of these; 7.1.2 mends 7.1.0's change to how
+  # batch files found on PATH are run.
+  # https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-ghv9-86vm-4v8m
+  # https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-m6qr-m48x-3xhh
+  # https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f
   'cross-spawn@7': ^7.1.2
-  # A backslash read as a path separator, in the copy `@hono/vite-dev-server`
-  # brings in. The server bundle takes major 2 from the root, outside this
-  # selector.
+  # A backslash read as a path separator, and serveStatic decoding the path a
+  # second time, in the copy `@hono/vite-dev-server` brings in. The package's own
+  # advisory for the second names 1.19.19 as its 1.x fix. The server bundle takes
+  # major 2 from the root, outside this selector.
   # https://github.com/advisories/GHSA-jpvv-r467-5p4w
+  # https://github.com/honojs/node-server/security/advisories/GHSA-rmxm-3fg6-px4f
   '@hono/node-server@1': ^1.19.19

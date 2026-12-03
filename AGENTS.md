@@ -791,7 +791,11 @@ sets it, and must keep it when bumping `rev` until upstream does.
 - A transitive dependency with an advisory is raised under `overrides` in
   `pnpm-workspace.yaml`, one selector per major line (`brace-expansion@2`), so
   no package gets a major it did not ask for. `pnpm audit` after any dependency
-  change should report only advisories with no fix in that major line.
+  change should report only advisories with no fix in that major line. It reads
+  GitHub's global advisory database, which can lag a package's own advisories
+  (`gh api repos/<owner>/<repo>/security-advisories`) both ways: a fix it does
+  not list yet, or an advisory it does not carry at all. Read the package's own
+  list before calling an advisory unfixed or a version clean.
 - Every action in `.github/workflows/` is pinned to a full commit SHA with its
   tag in a trailing comment; Dependabot moves both. It cannot see the gitleaks
   download in `ci.yml` or `setup-uv`'s `version`: bump `GITLEAKS_VERSION` with
