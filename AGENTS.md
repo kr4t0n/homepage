@@ -654,6 +654,14 @@ artefact.
 where `*` stops at a path separator, so `*.mp3` matches only the context root.
 Patterns meant for any depth need `**/`.
 
+**A build in a checkout is not the image's build.** Tailwind v4 takes class
+names from every file it scans, Markdown included, and `.dockerignore` keeps
+every `.md` file out of the image's build context. So a checkout emits CSS rules
+for words found only in the docs, which the image lacks, and with them a renamed
+index chunk and a different `index.html`. To reproduce the image's `dist/` byte
+for byte, build from its context: a `git archive` of the commit less what
+`.dockerignore` lists, `pnpm install --frozen-lockfile`, then `pnpm run build`.
+
 **The chart has nodex's shape and is published from this repo**: one Deployment,
 a Service, and an optional Ingress and media PVC, the same helpers, `validate`
 template and `helm-publish.yml` as `kr4t0n/nodex` (all but its index step,
@@ -783,7 +791,11 @@ sets it, and must keep it when bumping `rev` until upstream does.
 - A transitive dependency with an advisory is raised under `overrides` in
   `pnpm-workspace.yaml`, one selector per major line (`brace-expansion@2`), so
   no package gets a major it did not ask for. `pnpm audit` after any dependency
-  change should report nothing.
+  change should report only advisories with no fix in that major line. It reads
+  GitHub's global advisory database, which can lag a package's own advisories
+  (`gh api repos/<owner>/<repo>/security-advisories`) both ways: a fix it does
+  not list yet, or an advisory it does not carry at all. Read the package's own
+  list before calling an advisory unfixed or a version clean.
 - Every action in `.github/workflows/` is pinned to a full commit SHA with its
   tag in a trailing comment; Dependabot moves both. It cannot see the gitleaks
   download in `ci.yml` or `setup-uv`'s `version`: bump `GITLEAKS_VERSION` with
