@@ -3,9 +3,10 @@ allowBuilds:
   # Its postinstall checks the platform binary and fetches it if missing.
   esbuild: true
 
-# Patched floors for advisories in transitive dependencies, all dev-only. Each
-# selector keeps the major line its dependents ask for, so no package receives a
-# major it was not written against.
+# Patched floors for advisories in transitive dependencies, none of which reaches
+# the image: it ships only the two bundles. Each selector keeps the major line
+# its dependents ask for, so no package receives a major it was not written
+# against.
 overrides:
   # Bound recursion and rewrite work in brace expansion, which minimatch 9 pulls
   # in at major 2. A dependency that brings in another major needs its own
@@ -17,3 +18,12 @@ overrides:
   # Bound indexed source-map offsets in PostCSS and Tailwind's source maps.
   # https://github.com/advisories/GHSA-68fv-2mgg-jv7q
   source-map-js: ^1.2.2
+  # Command injection through batch-file arguments on Windows, in the copy that
+  # drei's cross-env brings in.
+  # https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+  'cross-spawn@7': ^7.1.2
+  # A backslash read as a path separator, in the copy `@hono/vite-dev-server`
+  # brings in. The server bundle takes major 2 from the root, outside this
+  # selector.
+  # https://github.com/advisories/GHSA-jpvv-r467-5p4w
+  '@hono/node-server@1': ^1.19.19
