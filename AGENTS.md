@@ -659,9 +659,12 @@ Patterns meant for any depth need `**/`.
 names from every file it scans, Markdown included, and `.dockerignore` keeps
 every `.md` file out of the image's build context. So a checkout emits CSS rules
 for words found only in the docs, which the image lacks, and with them a renamed
-index chunk and a different `index.html`. To reproduce the image's `dist/` byte
-for byte, build from its context: a `git archive` of the commit less what
-`.dockerignore` lists, `pnpm install --frozen-lockfile`, then `pnpm run build`.
+index chunk and a different `index.html`. The server's code and every test under
+`src/` are in that context, so a variable named `grow` in a test adds a rule to
+the site's CSS. To reproduce the image's `dist/` byte for byte, build from its
+context: a `git archive` of the commit less what `.dockerignore` lists, `pnpm
+install --frozen-lockfile`, then `pnpm run build`, outside any other repository:
+in a folder one ignores, Tailwind scanned more and wrote 81 kB of CSS for 29.
 
 **The chart has nodex's shape and is published from this repo**: one Deployment,
 a Service, and an optional Ingress and media PVC, the same helpers, `validate`

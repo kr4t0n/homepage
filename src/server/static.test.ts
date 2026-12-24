@@ -425,12 +425,12 @@ describe('entity tags across changes', () => {
   ])('stops at Content-Length when the file grows as it is sent: %s', async (_, headers) => {
     const sent = FIXTURE['media/track.mp3']
     await tagOf('/media/track.mp3')
-    const grow = vi.fn(() => appendFileSync(join(root, 'media/track.mp3'), 'more'))
-    onceOpened(grow)
+    const extend = vi.fn(() => appendFileSync(join(root, 'media/track.mp3'), 'more'))
+    onceOpened(extend)
     const res = await at('/media/track.mp3', headers)
     expect(res.headers.get('content-length')).toBe(String(sent.length))
     expect((await body(res)).equals(sent)).toBe(true)
-    expect(grow).toHaveBeenCalledOnce()
+    expect(extend).toHaveBeenCalledOnce()
   })
 
   it('answers a stale range of an empty file with the empty file', async () => {
