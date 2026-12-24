@@ -1,5 +1,12 @@
 import { hash } from 'node:crypto'
-import { renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, {
+  appendFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { Hono } from 'hono'
@@ -8,14 +15,18 @@ import { precompress } from './precompress'
 import { FIXTURE, writeFixture } from './site.fixture'
 import { staticFiles } from './static'
 
-/** Every SHA-256 the server starts, so a test can count the files it reads whole. */
-const hashing = vi.hoisted(() => ({ started: 0 }))
+/**
+ * Every SHA-256 the server starts, so a test can count the files it reads whole,
+ * and what to do as it starts one, so a test can change a file while it is read.
+ */
+const hashing = vi.hoisted(() => ({ started: 0, meanwhile: () => {} }))
 vi.mock('node:crypto', async (importOriginal) => {
   const crypto = await importOriginal<typeof import('node:crypto')>()
   return {
     ...crypto,
     createHash: (...args: Parameters<typeof crypto.createHash>) => {
       hashing.started++
+      hashing.meanwhile()
       return crypto.createHash(...args)
     },
   }
@@ -305,7 +316,10 @@ describe('entity tags across changes', () => {
     await precompress(root)
     fresh = site(root)
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    hashing.meanwhile = () => {}
+    rmSync(root, { recursive: true, force: true })
+  })
 
   it('answers a changed file with 200 and its new bytes, in each encoding', async () => {
     const before = await Promise.all(ENCODINGS.map(([, h]) => tagOf('/room.glb', h)))
@@ -383,5 +397,83 @@ describe('entity tags across changes', () => {
     await tagOf('/room.glb')
     await tagOf('/room.glb')
     expect(hashing.started - started).toBe(2)
+  })
+
+  /** Runs `change` once a read stream has opened its file and before it reads any of it. */
+  const onceOpened = (change: () => void) => {
+    const open = fs.open
+    let changed = false
+    const spy = vi.spyOn(fs, 'open').mockImplementation(((path, flags, mode, done) =>
+      open(path, flags, mode, (err, fd) => {
+        spy.mockRestore()
+        if (!changed) change()
+        changed = true
+        done(err, fd)
+      })) as typeof fs.open)
+  }
+
+  it.each(ENCODINGS)('never sends old bytes under a newer tag: %s', async (_, headers) => {
+    const before = await body(await at('/room.glb', headers))
+    const changed = Buffer.concat([Buffer.from('changed\n'), FIXTURE['room.glb']])
+    const swap = vi.fn(() => {
+      for (const suffix of ['', '.br', '.gz']) replace(`room.glb${suffix}`, changed)
+    })
+    onceOpened(swap)
+    const res = await at('/room.glb', headers)
+    expect((await body(res)).equals(before)).toBe(true)
+    expect(swap).toHaveBeenCalledOnce()
+    expect([null, sha(before)]).toContain(res.headers.get('etag'))
+  })
+
+  it.each<[string, Record<string, string>]>([
+    ['the whole file', {}],
+    ['a range', { range: 'bytes=0-' }],
+    ['the whole file for a stale range', { range: 'bytes=0-', 'if-range': '"old"' }],
+  ])('stops at Content-Length when the file grows as it is sent: %s', async (_, headers) => {
+    const sent = FIXTURE['media/track.mp3']
+    await tagOf('/media/track.mp3')
+    const extend = vi.fn(() => appendFileSync(join(root, 'media/track.mp3'), 'more'))
+    onceOpened(extend)
+    const res = await at('/media/track.mp3', headers)
+    expect(res.headers.get('content-length')).toBe(String(sent.length))
+    expect((await body(res)).equals(sent)).toBe(true)
+    expect(extend).toHaveBeenCalledOnce()
+  })
+
+  it('never sends part of a file being written to a client that guards its range', async () => {
+    const path = join(root, 'media/track.mp3')
+    const sent = FIXTURE['media/track.mp3']
+    const range = 'bytes=4-7'
+    /** One answer to a file no request has seen yet, appended to while it is hashed. */
+    const during = async (headers: (date: string) => Record<string, string>) => {
+      replace('media/track.mp3', sent)
+      const date = statSync(path).mtime.toUTCString()
+      const res = await at('/media/track.mp3', { range, ...headers(date) })
+      expect(res.headers.get('etag')).toBeNull()
+      return { status: res.status, bytes: await body(res), res }
+    }
+    hashing.meanwhile = () => appendFileSync(path, 'more')
+
+    for (const ifRange of [() => '"old"', () => sha(sent), (date: string) => date]) {
+      const { status, bytes, res } = await during((date) => ({ 'if-range': ifRange(date) }))
+      expect(status).toBe(200)
+      expect(res.headers.get('content-range')).toBeNull()
+      expect(res.headers.get('content-length')).toBe(String(sent.length))
+      expect(bytes.equals(sent)).toBe(true)
+    }
+    const matched = await during(() => ({ 'if-match': sha(sent) }))
+    expect(matched.status).toBe(412)
+    expect(matched.bytes.length).toBe(0)
+    const plain = await during(() => ({}))
+    expect(plain.status).toBe(206)
+    expect(plain.bytes.equals(sent.subarray(4, 8))).toBe(true)
+  })
+
+  it('answers a stale range of an empty file with the empty file', async () => {
+    replace('media/track.mp3', Buffer.alloc(0))
+    const res = await at('/media/track.mp3', { range: 'bytes=0-', 'if-range': '"old"' })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-length')).toBe('0')
+    expect((await body(res)).length).toBe(0)
   })
 })

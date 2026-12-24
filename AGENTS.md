@@ -594,16 +594,20 @@ two encodings share a strong tag (RFC 9110 §8.8.1), and caches the hash by path
 against the file's inode, size, mtime and ctime. ctime is the kernel's, so it
 catches a copy that puts an older mtime back (`cp -p`, `rsync -a`, `tar -x`
 without `-m`; `kubectl cp` runs `tar -xmf`, which stamps the time of
-extraction). It stats the file in `onFound`, which serveStatic calls in the same
-tick as it creates the read stream, and Node opens that stream only on a later
-tick, so a tag is never of a newer version than the bytes it goes out with; the
-other way round, a client would hold old bytes under the new tag until the file
-next changed. For the same reason `If-Modified-Since` alone never gets a 304: a
-date that moves backwards (a rollback to an older image, a copy that keeps
-mtimes) would pin the client's old bytes under the new tag.
+extraction). It stats the file in `onFound`, which serveStatic awaits before it
+creates the read stream, so a tag is never of a newer version than the bytes it
+goes out with; the other way round, a client would hold old bytes under the new
+tag until the file next changed. For the same reason `If-Modified-Since` alone
+never gets a 304: a date that moves backwards (a rollback to an older image, a
+copy that keeps mtimes) would pin the client's old bytes under the new tag.
 `If-Range` must hold before a range is sent, since a range of a changed file
 spliced onto the stored part is corrupt with no error; serveStatic itself
-ignores `If-Range`.
+ignores `If-Range`. A file that changes while it is hashed goes out with no tag,
+and then neither `If-Range` nor an `If-Match` naming a tag holds, whatever it
+says. The whole file sent instead is `static.ts`'s own stream, and it stops at
+the size sent as `Content-Length`, as serveStatic's does: Node writes whatever a
+growing file adds past that length, and a proxy that reuses the connection can
+take it for the start of another client's answer.
 
 **Compression is done once, at build time.** `precompress` (a Vite plugin's
 `writeBundle`) writes `.br` and `.gz` copies into `dist/`, and `staticFiles`
@@ -616,8 +620,7 @@ are done in `static.ts`:
 - **`/media/` is never encoded**, since a copy on the volume may be older than
   its file; the build also skips `dist/media`.
 - **The plain answer of a file with a copy says `Vary: Accept-Encoding`.**
-  serveStatic adds it only when it encodes. Headers set in its `onFound` never
-  reach the response, which is already built, so the wrapper edits the
+  serveStatic adds it only when it encodes, so the wrapper adds it to the
   returned `Response`.
 
 A new compressible type needs its extension in `ENCODABLE` and must match
@@ -658,9 +661,12 @@ Patterns meant for any depth need `**/`.
 names from every file it scans, Markdown included, and `.dockerignore` keeps
 every `.md` file out of the image's build context. So a checkout emits CSS rules
 for words found only in the docs, which the image lacks, and with them a renamed
-index chunk and a different `index.html`. To reproduce the image's `dist/` byte
-for byte, build from its context: a `git archive` of the commit less what
-`.dockerignore` lists, `pnpm install --frozen-lockfile`, then `pnpm run build`.
+index chunk and a different `index.html`. The server's code and every test under
+`src/` are in that context, so a variable named `grow` in a test adds a rule to
+the site's CSS. To reproduce the image's `dist/` byte for byte, build from its
+context: a `git archive` of the commit less what `.dockerignore` lists, `pnpm
+install --frozen-lockfile`, then `pnpm run build`, outside any other repository:
+in a folder one ignores, Tailwind scanned more and wrote 81 kB of CSS for 29.
 
 **The chart has nodex's shape and is published from this repo**: one Deployment,
 a Service, and an optional Ingress and media PVC, the same helpers, `validate`

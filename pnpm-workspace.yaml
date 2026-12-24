@@ -25,10 +25,20 @@ overrides:
   # https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-m6qr-m48x-3xhh
   # https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f
   'cross-spawn@7': ^7.1.2
-  # A backslash read as a path separator, and serveStatic decoding the path a
-  # second time, in the copy `@hono/vite-dev-server` brings in. The package's own
-  # advisory for the second names 1.19.19 as its 1.x fix. The server bundle takes
-  # major 2 from the root, outside this selector.
+  # Backslashes and encoded dot segments in the path, a Host header that rewrites
+  # it, and serveStatic decoding it a second time or sending a growing file past
+  # its Content-Length, in the copy `@hono/vite-dev-server` brings in. 1.19.20 is
+  # the 1.x fix the package's own advisories name. The server bundle takes major 2
+  # from the root, outside this selector.
   # https://github.com/advisories/GHSA-jpvv-r467-5p4w
   # https://github.com/honojs/node-server/security/advisories/GHSA-rmxm-3fg6-px4f
-  '@hono/node-server@1': ^1.19.19
+  # https://github.com/honojs/node-server/security/advisories/GHSA-9p9w-j23h-x3px
+  # https://github.com/honojs/node-server/security/advisories/GHSA-2qhq-466j-6xf6
+  # https://github.com/honojs/node-server/security/advisories/GHSA-2vv2-chgx-hvvc
+  # https://github.com/honojs/node-server/security/advisories/GHSA-v2xw-v38h-4hcm
+  # https://github.com/honojs/node-server/security/advisories/GHSA-fc93-c74h-77mv
+  # https://github.com/honojs/node-server/security/advisories/GHSA-vpwj-rpc9-pr89
+  '@hono/node-server@1': ^1.19.20
+  # Quadratic time on a crafted version range, in the copy Babel brings in.
+  # https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+  'semver@6': ^6.3.2

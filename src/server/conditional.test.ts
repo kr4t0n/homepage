@@ -5,7 +5,10 @@ const V: Validators = { etag: '"abc"', lastModified: 'Tue, 01 Dec 2026 09:00:00 
 const EARLIER = 'Tue, 01 Dec 2026 08:59:59 GMT'
 const LATER = 'Tue, 01 Dec 2026 09:00:01 GMT'
 
-const ask = (headers: Record<string, string>) => precondition((name) => headers[name], V)
+const ask = (headers: Record<string, string>, v = V) => precondition((name) => headers[name], v)
+
+/** As for a file that changed while it was hashed. */
+const UNTAGGED: Validators = { ...V, etag: undefined }
 
 describe('precondition', () => {
   it('answers as usual with no conditional field', () => {
@@ -46,6 +49,13 @@ describe('precondition', () => {
     expect(ask({ 'if-unmodified-since': V.lastModified })).toBeUndefined()
     expect(ask({ 'if-unmodified-since': 'never' })).toBeUndefined()
   })
+
+  it('matches no tag against a file that has none', () => {
+    expect(ask({ 'if-match': '"abc"' }, UNTAGGED)).toBe(412)
+    expect(ask({ 'if-none-match': '"abc"' }, UNTAGGED)).toBeUndefined()
+    expect(ask({ 'if-unmodified-since': EARLIER }, UNTAGGED)).toBe(412)
+    expect(ask({}, UNTAGGED)).toBeUndefined()
+  })
 })
 
 describe('rangeHolds', () => {
@@ -67,5 +77,10 @@ describe('rangeHolds', () => {
 
   it('never holds for a weak tag of our own', () => {
     expect(rangeHolds('W/"abc"', { ...V, etag: 'W/"abc"' })).toBe(false)
+  })
+
+  it('holds without a tag only when nothing is asked', () => {
+    expect(rangeHolds(undefined, UNTAGGED)).toBe(true)
+    for (const field of ['"abc"', V.lastModified]) expect(rangeHolds(field, UNTAGGED)).toBe(false)
   })
 })
