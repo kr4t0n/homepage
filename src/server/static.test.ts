@@ -1,5 +1,12 @@
 import { hash } from 'node:crypto'
-import fs, { renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, {
+  appendFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { Hono } from 'hono'
@@ -409,5 +416,28 @@ describe('entity tags across changes', () => {
     expect((await body(res)).equals(before)).toBe(true)
     expect(swap).toHaveBeenCalledOnce()
     expect([null, sha(before)]).toContain(res.headers.get('etag'))
+  })
+
+  it.each<[string, Record<string, string>]>([
+    ['the whole file', {}],
+    ['a range', { range: 'bytes=0-' }],
+    ['the whole file for a stale range', { range: 'bytes=0-', 'if-range': '"old"' }],
+  ])('stops at Content-Length when the file grows as it is sent: %s', async (_, headers) => {
+    const sent = FIXTURE['media/track.mp3']
+    await tagOf('/media/track.mp3')
+    const grow = vi.fn(() => appendFileSync(join(root, 'media/track.mp3'), 'more'))
+    onceOpened(grow)
+    const res = await at('/media/track.mp3', headers)
+    expect(res.headers.get('content-length')).toBe(String(sent.length))
+    expect((await body(res)).equals(sent)).toBe(true)
+    expect(grow).toHaveBeenCalledOnce()
+  })
+
+  it('answers a stale range of an empty file with the empty file', async () => {
+    replace('media/track.mp3', Buffer.alloc(0))
+    const res = await at('/media/track.mp3', { range: 'bytes=0-', 'if-range': '"old"' })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-length')).toBe('0')
+    expect((await body(res)).length).toBe(0)
   })
 })

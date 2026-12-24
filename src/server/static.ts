@@ -107,7 +107,11 @@ export function staticFiles(root: string): MiddlewareHandler {
       headers.delete('content-range')
       headers.set('content-length', String(stats.size))
       headers.set('etag', etag)
-      const body = Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>
+      if (stats.size === 0) return new Response(null, { status: 200, headers })
+      // Never past the length sent: a proxy that reuses the connection would take
+      // what a growing file adds for the start of another client's answer.
+      const bytes = createReadStream(path, { end: stats.size - 1 })
+      const body = Readable.toWeb(bytes) as ReadableStream<Uint8Array>
       return new Response(body, { status: 200, headers })
     }
 
