@@ -594,13 +594,12 @@ two encodings share a strong tag (RFC 9110 §8.8.1), and caches the hash by path
 against the file's inode, size, mtime and ctime. ctime is the kernel's, so it
 catches a copy that puts an older mtime back (`cp -p`, `rsync -a`, `tar -x`
 without `-m`; `kubectl cp` runs `tar -xmf`, which stamps the time of
-extraction). It stats the file in `onFound`, which serveStatic calls in the same
-tick as it creates the read stream, and Node opens that stream only on a later
-tick, so a tag is never of a newer version than the bytes it goes out with; the
-other way round, a client would hold old bytes under the new tag until the file
-next changed. For the same reason `If-Modified-Since` alone never gets a 304: a
-date that moves backwards (a rollback to an older image, a copy that keeps
-mtimes) would pin the client's old bytes under the new tag.
+extraction). It stats the file in `onFound`, which serveStatic awaits before it
+creates the read stream, so a tag is never of a newer version than the bytes it
+goes out with; the other way round, a client would hold old bytes under the new
+tag until the file next changed. For the same reason `If-Modified-Since` alone
+never gets a 304: a date that moves backwards (a rollback to an older image, a
+copy that keeps mtimes) would pin the client's old bytes under the new tag.
 `If-Range` must hold before a range is sent, since a range of a changed file
 spliced onto the stored part is corrupt with no error; serveStatic itself
 ignores `If-Range`.
@@ -616,8 +615,7 @@ are done in `static.ts`:
 - **`/media/` is never encoded**, since a copy on the volume may be older than
   its file; the build also skips `dist/media`.
 - **The plain answer of a file with a copy says `Vary: Accept-Encoding`.**
-  serveStatic adds it only when it encodes. Headers set in its `onFound` never
-  reach the response, which is already built, so the wrapper edits the
+  serveStatic adds it only when it encodes, so the wrapper adds it to the
   returned `Response`.
 
 A new compressible type needs its extension in `ENCODABLE` and must match

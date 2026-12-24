@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto'
-import { renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import fs, { renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { Hono } from 'hono'
@@ -383,5 +383,31 @@ describe('entity tags across changes', () => {
     await tagOf('/room.glb')
     await tagOf('/room.glb')
     expect(hashing.started - started).toBe(2)
+  })
+
+  /** Runs `change` once a read stream has opened its file and before it reads any of it. */
+  const onceOpened = (change: () => void) => {
+    const open = fs.open
+    let changed = false
+    const spy = vi.spyOn(fs, 'open').mockImplementation(((path, flags, mode, done) =>
+      open(path, flags, mode, (err, fd) => {
+        spy.mockRestore()
+        if (!changed) change()
+        changed = true
+        done(err, fd)
+      })) as typeof fs.open)
+  }
+
+  it.each(ENCODINGS)('never sends old bytes under a newer tag: %s', async (_, headers) => {
+    const before = await body(await at('/room.glb', headers))
+    const changed = Buffer.concat([Buffer.from('changed\n'), FIXTURE['room.glb']])
+    const swap = vi.fn(() => {
+      for (const suffix of ['', '.br', '.gz']) replace(`room.glb${suffix}`, changed)
+    })
+    onceOpened(swap)
+    const res = await at('/room.glb', headers)
+    expect((await body(res)).equals(before)).toBe(true)
+    expect(swap).toHaveBeenCalledOnce()
+    expect([null, sha(before)]).toContain(res.headers.get('etag'))
   })
 })
