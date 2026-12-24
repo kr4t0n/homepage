@@ -81,14 +81,14 @@ export function staticFiles(root: string): MiddlewareHandler {
     const method = c.req.method
     if (method !== 'GET' && method !== 'HEAD') return res
     const etag = await tagOf(path, stats)
-    if (etag === undefined) return res
+    if (etag !== undefined) res.headers.set('ETag', etag)
     const validators: Validators = { etag, lastModified: res.headers.get('last-modified') ?? '' }
 
     const failed = precondition((name) => c.req.header(name), validators)
     if (failed !== undefined) {
       await res.body?.cancel()
-      const headers = new Headers({ etag })
-      for (const name of failed === 304 ? KEPT_ON_304 : []) {
+      const headers = new Headers()
+      for (const name of failed === 304 ? KEPT_ON_304 : ['etag']) {
         const value = res.headers.get(name)
         if (value !== null) headers.set(name, value)
       }
@@ -101,12 +101,11 @@ export function staticFiles(root: string): MiddlewareHandler {
       res.status !== 200 &&
       !rangeHolds(c.req.header('if-range'), validators)
     ) {
-      // The stored part is of another version: send the whole file instead.
+      // The stored part is, or may be, of another version: send the whole file.
       await res.body?.cancel()
       const headers = new Headers(res.headers)
       headers.delete('content-range')
       headers.set('content-length', String(stats.size))
-      headers.set('etag', etag)
       if (stats.size === 0) return new Response(null, { status: 200, headers })
       // Never past the length sent: a proxy that reuses the connection would take
       // what a growing file adds for the start of another client's answer.
@@ -115,7 +114,6 @@ export function staticFiles(root: string): MiddlewareHandler {
       return new Response(body, { status: 200, headers })
     }
 
-    res.headers.set('ETag', etag)
     return res
   }
 }

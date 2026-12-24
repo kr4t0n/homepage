@@ -15,14 +15,18 @@ import { precompress } from './precompress'
 import { FIXTURE, writeFixture } from './site.fixture'
 import { staticFiles } from './static'
 
-/** Every SHA-256 the server starts, so a test can count the files it reads whole. */
-const hashing = vi.hoisted(() => ({ started: 0 }))
+/**
+ * Every SHA-256 the server starts, so a test can count the files it reads whole,
+ * and what to do as it starts one, so a test can change a file while it is read.
+ */
+const hashing = vi.hoisted(() => ({ started: 0, meanwhile: () => {} }))
 vi.mock('node:crypto', async (importOriginal) => {
   const crypto = await importOriginal<typeof import('node:crypto')>()
   return {
     ...crypto,
     createHash: (...args: Parameters<typeof crypto.createHash>) => {
       hashing.started++
+      hashing.meanwhile()
       return crypto.createHash(...args)
     },
   }
@@ -312,7 +316,10 @@ describe('entity tags across changes', () => {
     await precompress(root)
     fresh = site(root)
   })
-  afterEach(() => rmSync(root, { recursive: true, force: true }))
+  afterEach(() => {
+    hashing.meanwhile = () => {}
+    rmSync(root, { recursive: true, force: true })
+  })
 
   it('answers a changed file with 200 and its new bytes, in each encoding', async () => {
     const before = await Promise.all(ENCODINGS.map(([, h]) => tagOf('/room.glb', h)))
@@ -431,6 +438,35 @@ describe('entity tags across changes', () => {
     expect(res.headers.get('content-length')).toBe(String(sent.length))
     expect((await body(res)).equals(sent)).toBe(true)
     expect(extend).toHaveBeenCalledOnce()
+  })
+
+  it('never sends part of a file being written to a client that guards its range', async () => {
+    const path = join(root, 'media/track.mp3')
+    const sent = FIXTURE['media/track.mp3']
+    const range = 'bytes=4-7'
+    /** One answer to a file no request has seen yet, appended to while it is hashed. */
+    const during = async (headers: (date: string) => Record<string, string>) => {
+      replace('media/track.mp3', sent)
+      const date = statSync(path).mtime.toUTCString()
+      const res = await at('/media/track.mp3', { range, ...headers(date) })
+      expect(res.headers.get('etag')).toBeNull()
+      return { status: res.status, bytes: await body(res), res }
+    }
+    hashing.meanwhile = () => appendFileSync(path, 'more')
+
+    for (const ifRange of [() => '"old"', () => sha(sent), (date: string) => date]) {
+      const { status, bytes, res } = await during((date) => ({ 'if-range': ifRange(date) }))
+      expect(status).toBe(200)
+      expect(res.headers.get('content-range')).toBeNull()
+      expect(res.headers.get('content-length')).toBe(String(sent.length))
+      expect(bytes.equals(sent)).toBe(true)
+    }
+    const matched = await during(() => ({ 'if-match': sha(sent) }))
+    expect(matched.status).toBe(412)
+    expect(matched.bytes.length).toBe(0)
+    const plain = await during(() => ({}))
+    expect(plain.status).toBe(206)
+    expect(plain.bytes.equals(sent.subarray(4, 8))).toBe(true)
   })
 
   it('answers a stale range of an empty file with the empty file', async () => {

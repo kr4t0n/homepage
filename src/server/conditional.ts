@@ -4,8 +4,8 @@
  * supplies the validators and acts on the verdict.
  */
 
-/** The answer's own validators, as its header fields carry them. */
-export type Validators = { etag: string; lastModified: string }
+/** The answer's own validators, as its header fields carry them: no tag for a file being written. */
+export type Validators = { etag: string | undefined; lastModified: string }
 
 /** Every entity tag in a list field; an opaque tag may itself hold a comma. */
 const tags = (field: string) => field.match(/(?:W\/)?"[^"]*"/g) ?? []
@@ -13,11 +13,12 @@ const tags = (field: string) => field.match(/(?:W\/)?"[^"]*"/g) ?? []
 const opaque = (tag: string) => tag.replace(/^W\//, '')
 
 /** `*` matches any current representation; tags compare weakly or strongly (§8.8.3.2). */
-const listed = (field: string, etag: string, strong: boolean) =>
+const listed = (field: string, etag: string | undefined, strong: boolean) =>
   field.trim() === '*' ||
-  tags(field).some((tag) =>
-    strong ? tag === etag && !etag.startsWith('W/') : opaque(tag) === opaque(etag),
-  )
+  (etag !== undefined &&
+    tags(field).some((tag) =>
+      strong ? tag === etag && !etag.startsWith('W/') : opaque(tag) === opaque(etag),
+    ))
 
 /** An HTTP-date in ms, or undefined for one a recipient must ignore. */
 const date = (field: string | undefined) => {
@@ -53,13 +54,15 @@ export function precondition(
 /**
  * Whether a Range may be honoured. A date must equal Last-Modified exactly and
  * a tag must match strongly; otherwise the whole file goes out, never part of
- * a file that changed since the client stored the rest.
+ * a file that changed since the client stored the rest. Without a tag not even
+ * the date holds: it has whole seconds, and the file is changing within one.
  */
 export function rangeHolds(
   ifRange: string | undefined,
   { etag, lastModified }: Validators,
 ): boolean {
   if (ifRange === undefined) return true
+  if (etag === undefined) return false
   const field = ifRange.trim()
   if (!/^(?:W\/)?"/.test(field)) return field === lastModified
   return field === etag && !etag.startsWith('W/')

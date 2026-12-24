@@ -602,10 +602,12 @@ never gets a 304: a date that moves backwards (a rollback to an older image, a
 copy that keeps mtimes) would pin the client's old bytes under the new tag.
 `If-Range` must hold before a range is sent, since a range of a changed file
 spliced onto the stored part is corrupt with no error; serveStatic itself
-ignores `If-Range`. The whole file sent instead is `static.ts`'s own stream, and
-it stops at the size sent as `Content-Length`, as serveStatic's does: Node
-writes whatever a growing file adds past that length, and a proxy that reuses
-the connection can take it for the start of another client's answer.
+ignores `If-Range`. A file that changes while it is hashed goes out with no tag,
+and then neither `If-Range` nor an `If-Match` naming a tag holds, whatever it
+says. The whole file sent instead is `static.ts`'s own stream, and it stops at
+the size sent as `Content-Length`, as serveStatic's does: Node writes whatever a
+growing file adds past that length, and a proxy that reuses the connection can
+take it for the start of another client's answer.
 
 **Compression is done once, at build time.** `precompress` (a Vite plugin's
 `writeBundle`) writes `.br` and `.gz` copies into `dist/`, and `staticFiles`
