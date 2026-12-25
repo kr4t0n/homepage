@@ -896,7 +896,7 @@ scripts/
 prettier.config.js      formatting, including Tailwind class order
 vitest.config.ts        unit tests, kept apart from vite.config.ts and its .env
 .git-blame-ignore-revs  the reformat commits, which git blame skips
-.github/dependabot.yml  monthly grouped updates for npm and the actions
+.github/dependabot.yml  monthly grouped updates for npm, tools/uv.lock and the actions
 .github/workflows/
   ci.yml                secret scan, lint, format, Ruff, pip-audit, typecheck, unit tests, both builds, chart lint and publish check
   image.yml             build, run and check the image, push to Docker Hub
