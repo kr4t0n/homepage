@@ -40,10 +40,12 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    # A pull request's title gives its group's name but not the ecosystem, so
+    # these differ from npm's.
     groups:
-      minor-and-patch:
+      tools-minor-and-patch:
         update-types: [minor, patch]
-      major:
+      tools-major:
         update-types: [major]
 
   # The workflows pin every action to a commit SHA with its release tag in a
