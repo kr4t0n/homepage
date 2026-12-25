@@ -834,6 +834,13 @@ sets it, and must keep it when bumping `rev` until upstream does.
   the lock together, and the owner re-runs the export, since only the owner has
   the `.blend` and a new Blender can export it differently. Headless bpy still
   needs X11's client libraries (`libSM.so.6`).
+- Dependabot raises `tools/uv.lock` once a month, the packages only the lock
+  names included (`allow` in `.github/dependabot.yml`; its default is what
+  `pyproject.toml` names). It ignores bpy and Ruff, but not cython, numpy and
+  zstandard, which only bpy needs and CI never installs, so a green check says
+  nothing about those three. An advisory published between two runs still turns
+  `check` red: raise that package with `uv lock --project tools
+  --upgrade-package <name>`.
 - Ruff lints and formats `tools/*.py` with the rules named in
   `tools/pyproject.toml`, chosen so a fix never changes what a script does,
   since the pipeline can only be run by whoever has the `.blend`. Line length
@@ -842,7 +849,8 @@ sets it, and must keep it when bumping `rev` until upstream does.
   stale `uv.lock`; pre-commit runs both on staged files. Both hooks are scoped
   to `tools/`, because unscoped `ruff-format` also rewrites Python examples in
   Markdown. Ruff is pinned exactly in `pyproject.toml` because the hook's `rev`
-  must be the same release: bump them together.
+  must be the same release: bump them together, by hand, since Dependabot
+  ignores Ruff.
 - TypeScript strict; `tsc --noEmit` and `oxlint` must pass. Oxlint runs the
   TypeScript, React and jsx-a11y plugins over `src/`, `tools/*.mjs` and the root
   configs, and fails on warnings. A rule turned off, in `.oxlintrc.json` or on a

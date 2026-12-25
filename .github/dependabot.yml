@@ -21,6 +21,31 @@ updates:
       major:
         update-types: [major]
 
+  # Reads tools/pyproject.toml and tools/uv.lock.
+  - package-ecosystem: uv
+    directory: /tools
+    schedule:
+      interval: monthly
+    # The default covers only the packages pyproject.toml names, and CI's
+    # pip-audit also fails on an advisory in one that only uv.lock names.
+    allow:
+      - dependency-type: all
+    ignore:
+      # The Ruff hook in .pre-commit-config.yaml has to name the same release,
+      # and nothing in this file moves it.
+      - dependency-name: ruff
+      # A new Blender can export the room differently, and CI never installs
+      # bpy, so a green pull request would say nothing about it.
+      - dependency-name: bpy
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+      major:
+        update-types: [major]
+
   # The workflows pin every action to a commit SHA with its release tag in a
   # comment. Dependabot moves both together.
   - package-ecosystem: github-actions
