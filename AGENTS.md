@@ -339,8 +339,10 @@ scrolling its inner scroller. A screen reader hears the same either way.
 reason. The preloader is an `<output>`, so the scripts wait for `output` to go.
 The two checks that no panel opened, in `verify-boards` and `verify-screens`,
 ask `getByRole('dialog')`, which counts a dialog however it is marked up. No
-script covers the click: after changing the panel's markup, click plain text in
-its scroller, then check that focus stays on `body` and the arrow keys scroll.
+script covers the click: after changing the panel's markup, open About at
+1440x430, where it overflows (at 1280x720 it has nothing to scroll), click plain
+text in its scroller, then check that focus stays on `body` and the arrow keys
+scroll.
 
 ## UI and CSS
 
@@ -750,11 +752,11 @@ offsets), `__neon` (sign brightness), `__hover` (hovered id; focusing a pill
 drives it too), `__board` (pixel board cells) and `__room` (the cloned scene and
 node-to-hotspot map), all behind `import.meta.env.DEV`; confirm a build strips
 them with `grep -o "__orbit\|__neon\|__hover\|__board\|__room"
-dist/assets/*.js`. A hit means Vite ran under `NODE_ENV=development`, which is
-where it takes `DEV` from; the `build` script sets `production`. Scripts never
-locate objects by scraping visible text, which a design change can remove.
-Conversely, state alone can pass while nothing is drawn: a test that proves
-something is *visible* needs one pixel comparison.
+dist/assets/*.js`. A hit means Vite ran with `NODE_ENV` set to something other
+than `production`, which is where it takes `DEV` from; the `build` script sets
+it. Scripts never locate objects by scraping visible text, which a design change
+can remove. Conversely, state alone can pass while nothing is drawn: a test that
+proves something is *visible* needs one pixel comparison.
 
 **Pixel comparisons need reduced motion.** Idle drift is a time-based sine, so
 frames never match and the error grows with zoom. Launch with `reducedMotion:
@@ -765,7 +767,9 @@ element, or the neon sign and a focus ring dominate the diff.
 `dist-server/server.mjs` (`PORT`, `HOST`, `DIST_DIR`), answer `/api/pixels` with
 one fixture through `page.route`, and wait with `waitUntil: 'load'`, then for
 `output` to go. A window under 820px gets the 2D fallback, which needs no WebGL.
-To find the pixels a board cell covers, change its material and diff two
+Finding the pixels a board cell covers takes the dev server, since a build has
+no `__room`: under `window.__room.root`, give the mesh with the cell's `Pixel
+Light` material a tinted copy of it, as `verify-hotspots.mjs` does, and diff two
 screenshots.
 
 **`networkidle` never comes while an unlit room is polling.** With nothing
@@ -774,7 +778,10 @@ without reading its body, and Chromium keeps such a request open. (The boards
 still light once the server recovers.) So on a dev server without
 `PROMETHEUS_URL`, `verify-screens.mjs` stops at a `page.goto` timeout after its
 first eight checks. `verify-boards.mjs` fails there too, because an unlit cell
-has no hover readout. Run both with the boards lit.
+has no hover readout. Run both with the boards lit. On a busy machine
+`verify-boards.mjs` can miss the readout even then: at about a frame a second
+the pointer moves while the camera is still at the home view, and a pointer that
+then keeps still is not picked again. Rerun it when the machine is quieter.
 
 **Two checks need a track, and one can miss.** `verify-player.mjs` stops without
 one, and `verify-glass.mjs` fails on `player`: the note that no track is served
@@ -819,10 +826,11 @@ default. To raise that without editing a script, run it as `node --import
 every new page and context gets a longer `setDefaultTimeout`. The preload must
 resolve this checkout's `playwright`.
 
-**Leave the checkout alone while a dev-server script runs.** Saving a Markdown
-file (Tailwind scans them) or `src/main.tsx` reloads the page, and the script
-dies with "Execution context was destroyed". Saving `src/content.ts` reloads
-nothing but swaps the room's modules under the script.
+**Leave the checkout alone while a dev-server script runs.** Tailwind scans the
+docs, the chart's values and the Python too, so saving one of those reloads the
+page, as saving `src/main.tsx` does, and the script dies with "Execution context
+was destroyed". Saving `src/content.ts` reloads nothing but swaps the room's
+modules under the script.
 
 **Popups are rate-limited per page.** `verify-screens.mjs` opens one real popup,
 then asserts on recorded `window.open` calls; a third real popup is silently
