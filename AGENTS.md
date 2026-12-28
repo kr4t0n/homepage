@@ -338,7 +338,9 @@ scrolling its inner scroller. A screen reader hears the same either way.
 `Panel.tsx` turns off jsx-a11y's `prefer-tag-over-role` on both lines with that
 reason. The preloader is an `<output>`, so the scripts wait for `output` to go.
 The two checks that no panel opened, in `verify-boards` and `verify-screens`,
-ask `getByRole('dialog')`, which counts a dialog however it is marked up.
+ask `getByRole('dialog')`, which counts a dialog however it is marked up. No
+script covers the click: after changing the panel's markup, click plain text in
+its scroller, then check that focus stays on `body` and the arrow keys scroll.
 
 ## UI and CSS
 
@@ -663,10 +665,18 @@ every `.md` file out of the image's build context. So a checkout emits CSS rules
 for words found only in the docs, which the image lacks, and with them a renamed
 index chunk and a different `index.html`. The server's code and every test under
 `src/` are in that context, so a variable named `grow` in a test adds a rule to
-the site's CSS. To reproduce the image's `dist/` byte for byte, build from its
+the site's CSS, and so does the word in a comment. The app chunk is then renamed
+with its bytes unchanged, so compare builds by content, not by file name. To
+reproduce the image's `dist/` byte for byte, build from its
 context: a `git archive` of the commit less what `.dockerignore` lists, `pnpm
 install --frozen-lockfile`, then `pnpm run build`, outside any other repository:
 in a folder one ignores, Tailwind scanned more and wrote 81 kB of CSS for 29.
+
+**Read a small change in the built code, not only in the source.** For the site,
+run `pnpm run build --minify false` on both sides and diff the app chunks. For
+the server, esbuild keeps comments inside expressions and class bodies, so a
+comment-only change can alter `dist-server/server.mjs`: compare both sides after
+`esbuild --minify-whitespace --legal-comments=none`.
 
 **The chart has nodex's shape and is published from this repo**: one Deployment,
 a Service, and an optional Ingress and media PVC, the same helpers, `validate`
@@ -740,14 +750,40 @@ offsets), `__neon` (sign brightness), `__hover` (hovered id; focusing a pill
 drives it too), `__board` (pixel board cells) and `__room` (the cloned scene and
 node-to-hotspot map), all behind `import.meta.env.DEV`; confirm a build strips
 them with `grep -o "__orbit\|__neon\|__hover\|__board\|__room"
-dist/assets/*.js`. Scripts never locate objects by scraping visible text, which
-a design change can remove. Conversely, state alone can pass while nothing is
-drawn: a test that proves something is *visible* needs one pixel comparison.
+dist/assets/*.js`. A hit means Vite ran under `NODE_ENV=development`, which is
+where it takes `DEV` from; the `build` script sets `production`. Scripts never
+locate objects by scraping visible text, which a design change can remove.
+Conversely, state alone can pass while nothing is drawn: a test that proves
+something is *visible* needs one pixel comparison.
 
 **Pixel comparisons need reduced motion.** Idle drift is a time-based sine, so
 frames never match and the error grows with zoom. Launch with `reducedMotion:
 'reduce'`, park the pointer over non-interactive geometry and blur the active
 element, or the neon sign and a focus ring dominate the diff.
+
+**To compare two builds in a browser,** serve each `dist/` with its own
+`dist-server/server.mjs` (`PORT`, `HOST`, `DIST_DIR`), answer `/api/pixels` with
+one fixture through `page.route`, and wait with `waitUntil: 'load'`, then for
+`output` to go. A window under 820px gets the 2D fallback, which needs no WebGL.
+To find the pixels a board cell covers, change its material and diff two
+screenshots.
+
+**`networkidle` never comes while an unlit room is polling.** With nothing
+cached, `/api/pixels` answers 502 with `no-store`, `usePixels` drops the answer
+without reading its body, and Chromium keeps such a request open. (The boards
+still light once the server recovers.) So on a dev server without
+`PROMETHEUS_URL`, `verify-screens.mjs` stops at a `page.goto` timeout after its
+first eight checks. `verify-boards.mjs` fails there too, because an unlit cell
+has no hover readout. Run both with the boards lit.
+
+**Two checks need a track, and one can miss.** `verify-player.mjs` stops without
+one, and `verify-glass.mjs` fails on `player`: the note that no track is served
+reads 3.51:1 and has no waiver, where the bar with a track clears AA at 5.55:1.
+A stand-in will do. Copy `dist/` to a temp folder, add `dist/media/` with an
+ffmpeg tone, a cover and a `track.json`, and run the script from that folder,
+since both read `dist/` under the working directory. `verify-orbit.mjs` runs
+without reduced motion, so the camera drifts between the sweep that picks its
+click point and the click; rerun a miss before believing it.
 
 **The suite is Chromium-only.** Playwright's WebKit does not install here and is
 not Safari anyway; autoplay, volume and codec changes need a manual pass in real
@@ -764,7 +800,9 @@ before the player attaches lets the player's first `play()` through, and a cold
 visit then plays with no gesture at all, as it does whenever the page is slow.
 `verify-player.mjs` leaves a fresh page alone until an init script reports that
 first call on the console, which carries no gesture, and fails the cold checks
-if the call was already activated.
+if the call was already activated. It guards that first call only: later queries
+activate the page, so a later `play()` with no gesture succeeds in the script
+and is refused to a visitor.
 
 **GSAP's clock counts frames, not seconds.** GSAP counts any frame over 500 ms
 as 33 ms (lag smoothing), and SwiftShader rendering the room on a loaded runner
@@ -773,6 +811,18 @@ track, and the cover has spun about half a degree a second. A wait that follows
 a tween is measured in GSAP time (`tweenTime` in `verify-player.mjs`), and a
 window in which nothing may happen must also hold a few frames (`settle`), not
 a fixed sleep alone.
+
+**SwiftShader renders on the CPU, so run one browser script at a time.** On a
+busy machine one screenshot of the room has taken 36s, past Playwright's 30s
+default. To raise that without editing a script, run it as `node --import
+<preload> tools/<script>.mjs`, where the preload wraps `chromium.launch` so that
+every new page and context gets a longer `setDefaultTimeout`. The preload must
+resolve this checkout's `playwright`.
+
+**Leave the checkout alone while a dev-server script runs.** Saving a Markdown
+file (Tailwind scans them) or `src/main.tsx` reloads the page, and the script
+dies with "Execution context was destroyed". Saving `src/content.ts` reloads
+nothing but swaps the room's modules under the script.
 
 **Popups are rate-limited per page.** `verify-screens.mjs` opens one real popup,
 then asserts on recorded `window.open` calls; a third real popup is silently

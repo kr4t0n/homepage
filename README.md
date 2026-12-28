@@ -401,6 +401,8 @@ node tools/verify-screens.mjs        # the two-stage monitor interaction
 
 `verify-view-restore`, `verify-neon-link`, `verify-keyboard` and
 `verify-screens` exit non-zero on failure, so all four are usable as gates.
+`verify-screens` and `verify-boards` need the boards lit, so set
+`PROMETHEUS_URL` for the dev server they drive.
 
 **They all take the base URL the same way**, from `tools/base.mjs`: an argument
 first, then `VERIFY_BASE`, then `http://localhost:5173`. So one variable points
@@ -429,7 +431,9 @@ node tools/verify-glass.mjs           # panel text clears WCAG AA on glass
 node tools/verify-draco.mjs           # the decoder is same-origin; nothing leaves the site
 ```
 
-All three exit non-zero on failure.
+All three exit non-zero on failure. `verify-player`, and `verify-glass` for the
+decks panel, need a track in `dist/media/`; see "Tests and verification" in
+AGENTS.md for a stand-in, and for running these on a busy machine.
 
 ## The glass panels
 
