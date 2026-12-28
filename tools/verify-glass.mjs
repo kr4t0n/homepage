@@ -156,7 +156,7 @@ for (const id of PANELS) {
   // visibility:hidden applied below survives into the next iteration.
   await page.goto(`${BASE}/?panel=${id}#/${id}`, { waitUntil: 'networkidle', timeout: 120_000 })
   await page
-    .waitForFunction(() => !document.querySelector('output'), { timeout: 120_000 })
+    .waitForFunction(() => !document.querySelector('output'), null, { timeout: 120_000 })
     .catch(() => {})
   // Long enough for the camera flight to land: measured early, the glass is
   // over the brighter home view. Idle drift makes every run slightly noisy, so

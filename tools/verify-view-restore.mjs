@@ -31,7 +31,7 @@ page.on('pageerror', (e) => errors.push(String(e.message)))
 
 await page.goto(BASE, { waitUntil: 'networkidle', timeout: 120_000 })
 await page
-  .waitForFunction(() => !document.querySelector('output'), { timeout: 120_000 })
+  .waitForFunction(() => !document.querySelector('output'), null, { timeout: 120_000 })
   .catch(() => console.log('! preloader stuck'))
 await page.waitForTimeout(2500)
 
