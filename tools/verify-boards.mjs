@@ -36,7 +36,7 @@ const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 
 await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: 120_000 })
-await page.waitForFunction(() => !document.querySelector('output'), { timeout: 120_000 })
+await page.waitForFunction(() => !document.querySelector('output'), null, { timeout: 120_000 })
 await page.waitForTimeout(3000)
 
 const sig = page

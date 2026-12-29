@@ -29,7 +29,7 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
 
 await page.goto(BASE, { waitUntil: 'networkidle', timeout: 120_000 })
 await page
-  .waitForFunction(() => !document.querySelector('output'), { timeout: 120_000 })
+  .waitForFunction(() => !document.querySelector('output'), null, { timeout: 120_000 })
   .catch(() => {})
 await page.waitForTimeout(2500)
 
